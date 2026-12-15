@@ -291,11 +291,8 @@ jobs:
           NOTIFY: ${{ vars.COMMIT_REVIEWER || github.event.pull_request.user.login }}
           AI_SUGGESTIONS: ${{ steps.ai.outputs.response }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # --edit-last --create-if-none keeps one comment per pull request: the
-        # first failure creates it, and each later failing push edits it, so
-        # the author isn't buried under a new comment for every attempt.
         run: |
-          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
+          gh pr comment "$PR_NUMBER" --body "@$NOTIFY At least one commit message in this pull request doesn't follow the Conventional Commits format: type(scope): description, e.g. fix(secret): mask the value in the log.
 
           See which commit failed, and why: $RUN_URL
 
@@ -303,26 +300,10 @@ jobs:
           To fix an older commit's message: git rebase -i
           Then update this pull request: git push --force-with-lease
 
-          An AI suggests these messages (check them before you use them):
-          $AI_SUGGESTIONS"
+          AI suggestions (review before using):
+          ${AI_SUGGESTIONS:-No AI suggestions available.}"
       # ----- UNCOMMENT TO HERE -----
       #------------------------------------------------------------------------
-
-      # When the check passes after an earlier failure, update that same
-      # comment, so the pull request no longer shows an out-of-date warning.
-      # Without --create-if-none, gh exits with an error when the workflow has
-      # never commented, which is the normal case for a pull request that
-      # passed first time; "|| echo" turns that into a quiet note in the log.
-      - name: Mark the comment as resolved
-        if: ${{ success() }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh pr comment "$PR_NUMBER" --edit-last --body "Resolved: every commit message in this pull request now follows the Conventional Commits format. Passing run: $RUN_URL" || echo "No earlier Commitlint comment to update."
 
       #------------------------------------------------------------------------
       # TODO 5 (optional): notify someone by name.
