@@ -117,6 +117,55 @@ jobs:
       #     failed.
       #
       # ----- UNCOMMENT FROM HERE -----
+      - name: Test AI suggestion validation
+        run: |
+          python3 <<'TESTPY'
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          import os
+          import textwrap
+
+          text = Path(".github/workflows/commitlint.yml").read_text()
+          block = text.split("      - name: Validate AI suggestions\n", 1)[1]
+          block = block.split("      - name: Comment on the pull request", 1)[0]
+          script = textwrap.dedent(block.split("        run: |\n", 1)[1])
+
+          fallback = "No validated AI suggestions available."
+
+          cases = [
+              ("Valid suggestion", "docs(readme): fix a typo",
+               ["docs(readme): fix a typo"]),
+              ("Another valid suggestion", "fix(api): handle errors",
+               ["fix(api): handle errors"]),
+              ("Invalid suggestion", "fixed stuff", [fallback]),
+              ("Unwanted explanation", "Here is your corrected message",
+               [fallback]),
+              ("Empty response", "", [fallback]),
+              ("Mixed response", "fixed stuff\ndocs(readme): fix a typo",
+               ["docs(readme): fix a typo"])
+          ]
+
+          for name, response, expected in cases:
+              with tempfile.TemporaryDirectory() as tmp:
+                  output = Path(tmp) / "output.txt"
+                  env = dict(os.environ, AI_RESPONSE=response,
+                             GITHUB_OUTPUT=str(output))
+
+                  subprocess.run(["bash", "-e", "-c", script],
+                                 env=env, check=True)
+
+                  lines = output.read_text().splitlines()
+                  actual = [line for line in lines[1:-1] if line.strip()]
+
+                  if actual != expected:
+                      raise SystemExit(f"FAIL: {name}: {actual}")
+
+                  print(f"PASS: {name}")
+
+          print("All six validation tests passed.")
+          TESTPY
+
       - name: Check the commit messages
         id: lint
         env:
